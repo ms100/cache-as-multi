@@ -27,45 +27,46 @@ class CacheRemoveAsMultiInterceptor extends AbstractJCacheAsMultiInterceptor<Cac
     public Object invoke(CacheAsMultiOperationContext<CacheRemoveAsMultiOperation, CacheRemove> context, CacheOperationInvoker invoker) {
         CacheRemoveAsMultiOperation multiOperation = context.getMultiOperation();
         boolean earlyRemove = multiOperation.isEarlyRemove();
+        Collection<?> ids = (Collection<?>) context.getCacheAsMultiArg();
 
         if (earlyRemove) {
-            removeValues(context);
+            removeValues(context, ids);
         }
 
         try {
             Object result = invoker.invoke();
             if (!earlyRemove && multiOperation.isReturnCompletionStage() && result instanceof CompletionStage<?>) {
+                Collection<?> snapshot = ids == null ? null : new ArrayList<>(ids);
                 return multiOperation.mapCompletionStage((CompletionStage<?>) result, value -> {
-                    removeValues(context);
+                    removeValues(context, snapshot);
                     return value;
                 }, failure -> {
                     if (multiOperation.getExceptionTypeFilter().match(failure.getClass())) {
-                        removeValues(context);
+                        removeValues(context, snapshot);
                     }
                 });
             }
             if (!earlyRemove) {
-                removeValues(context);
+                removeValues(context, ids);
             }
             return result;
         } catch (CacheOperationInvoker.ThrowableWrapper wrapperException) {
             Throwable ex = wrapperException.getOriginal();
             if (!earlyRemove && multiOperation.getExceptionTypeFilter().match(ex.getClass())) {
-                removeValues(context);
+                removeValues(context, ids);
             }
             throw wrapperException;
         }
     }
 
-    private void removeValues(CacheAsMultiOperationContext<CacheRemoveAsMultiOperation, CacheRemove> context) {
-        // 如果@CacheAsMulti注解的参数值为null或者空集合，则调用原方法返回
-        Collection<?> cacheAsMultiArg = (Collection<?>) context.getCacheAsMultiArg();
-        if (CollectionUtils.isEmpty(cacheAsMultiArg)) {
+    private void removeValues(CacheAsMultiOperationContext<CacheRemoveAsMultiOperation, CacheRemove> context,
+                              Collection<?> ids) {
+        if (CollectionUtils.isEmpty(ids)) {
             return;
         }
 
-        Collection<Object> keys = new ArrayList<>(cacheAsMultiArg.size());
-        cacheAsMultiArg.forEach(argItem -> keys.add(context.generateKey(argItem)));
+        Collection<Object> keys = new ArrayList<>(ids.size());
+        ids.forEach(argItem -> keys.add(context.generateKey(argItem)));
 
         EnhancedCache cache = resolveCache(context);
         if (log.isTraceEnabled()) {

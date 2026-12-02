@@ -48,7 +48,12 @@ public class EnhancedJCacheOperationSource extends DefaultJCacheOperationSource 
 
     @Nullable
     public AbstractJCacheAsMultiOperation<?> getCacheAsMultiOperation(Method method, @Nullable Class<?> targetClass) {
-        Object cacheKey = getCacheKey(method, targetClass);
+        JCacheOperation<?> cacheOperation = getCacheOperation(method, targetClass);
+        if (cacheOperation == null) {
+            return null;
+        }
+
+        Object cacheKey = getCacheKey(cacheOperation.getMethod(), targetClass);
         return cacheAsMultiOperationCache.get(cacheKey);
     }
 

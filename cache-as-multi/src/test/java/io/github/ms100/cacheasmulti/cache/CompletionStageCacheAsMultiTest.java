@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 
@@ -198,6 +199,22 @@ class CompletionStageCacheAsMultiTest {
         Assertions.assertTrue(stage.toCompletableFuture().isCancelled());
         assertCached("stage-far-deferred-map", 82, "G", "already-cached");
         assertCacheMissing("stage-far-deferred-map", 83, "G");
+    }
+
+    @Test
+    void callerCancellationDoesNotCancelAnotherCallSharingTheBusinessFuture() {
+        Cache cache = requiredCache("stage-far-shared-source");
+        CompletableFuture<Map<Integer, String>> source = new CompletableFuture<>();
+        CompletableFuture<Map<Integer, String>> first = farService.getMultiFarFromSharedSource(setOf(85), "first", source);
+        CompletableFuture<Map<Integer, String>> second = farService.getMultiFarFromSharedSource(setOf(85), "second", source);
+
+        Assertions.assertTrue(first.cancel(false));
+        Assertions.assertTrue(source.complete(java.util.Collections.singletonMap(85, "loaded")));
+
+        Assertions.assertTrue(first.isCancelled());
+        Assertions.assertEquals("loaded", second.join().get(85));
+        Assertions.assertNull(cache.get("85:first"));
+        Assertions.assertEquals("loaded", cache.get("85:second", String.class));
     }
 
     @Test

@@ -139,12 +139,6 @@ public abstract class AbstractCacheAsMultiOperation {
             Consumer<? super Throwable> failureHandler) {
 
         CompletableFuture<R> target = new CompletableFuture<>();
-        // Propagate cancellation through our own wrappers without requiring every Stage to be a Future.
-        target.whenComplete((value, failure) -> {
-            if (target.isCancelled() && source instanceof CompletableFuture<?>) {
-                ((CompletableFuture<?>) source).cancel(false);
-            }
-        });
         source.whenComplete((value, failure) -> {
             if (target.isDone()) {
                 return;

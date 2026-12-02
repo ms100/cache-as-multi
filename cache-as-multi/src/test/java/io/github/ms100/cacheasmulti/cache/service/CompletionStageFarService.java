@@ -112,6 +112,12 @@ public class CompletionStageFarService {
         return TestCompletionStages.hideCompletableFuture(pendingGet);
     }
 
+    @Cacheable(cacheNames = "stage-far-shared-source", key = "#p0 + ':' + #p1")
+    public CompletableFuture<Map<Integer, String>> getMultiFarFromSharedSource(
+            @CacheAsMulti Set<Integer> ids, String scope, CompletableFuture<Map<Integer, String>> source) {
+        return source;
+    }
+
     @CacheEvict(cacheNames = "stage-far-after-evict")
     public CompletionStage<Map<Integer, String>> evictMultiFarDeferred(
             @CacheAsMulti Set<Integer> ids, String suffix) {
@@ -135,7 +141,8 @@ public class CompletionStageFarService {
     @CacheEvict(cacheNames = {
             "stage-far-map", "stage-far-list", "stage-far-list-as-element",
             "stage-far-strict", "stage-far-ex", "stage-far-cancel", "stage-far-wrapped-cancel", "stage-far-put",
-            "stage-far-after-evict", "stage-far-before-evict", "stage-far-sync", "stage-far-deferred-map"
+            "stage-far-after-evict", "stage-far-before-evict", "stage-far-sync", "stage-far-deferred-map",
+            "stage-far-shared-source"
     }, allEntries = true)
     public void clearAll() {
     }

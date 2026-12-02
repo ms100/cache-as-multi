@@ -17,6 +17,8 @@ import javax.cache.annotation.CachePut;
 import javax.cache.annotation.CacheRemove;
 import javax.cache.annotation.CacheValue;
 import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -64,6 +66,41 @@ class CompletionStageJCacheMutationTest {
 
         assertNull(result.toCompletableFuture().join());
         assertNull(cache("mutation-remove").get(1));
+    }
+
+    @Test
+    void putUsesOriginalEntriesWhenCallerReusesMap() {
+        Map<Integer, String> values = new LinkedHashMap<>();
+        values.put(1, "first");
+        values.put(2, "second");
+        CompletionStage<?> result = service.put(values);
+
+        values.put(1, "replacement");
+        values.remove(2);
+        values.put(3, "later");
+        service.pendingPut().complete(null);
+        result.toCompletableFuture().join();
+
+        assertEquals("first", cache("mutation-put").get(1, String.class));
+        assertEquals("second", cache("mutation-put").get(2, String.class));
+        assertNull(cache("mutation-put").get(3));
+    }
+
+    @Test
+    void removeUsesOriginalKeysWhenCallerReusesSet() {
+        Cache cache = cache("mutation-remove");
+        cache.put(1, "first");
+        cache.put(2, "second");
+        Set<Integer> ids = new LinkedHashSet<>(Collections.singleton(1));
+        CompletionStage<?> result = service.remove(ids);
+
+        ids.clear();
+        ids.add(2);
+        service.pendingRemove().complete(null);
+        result.toCompletableFuture().join();
+
+        assertNull(cache.get(1));
+        assertEquals("second", cache.get(2, String.class));
     }
 
     @Test
