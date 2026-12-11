@@ -57,12 +57,22 @@ public class EnhancedCachingInterceptor extends CacheInterceptor {
     private final ConcurrentMap<CacheResolver, EnhancedCacheResolver> enhancedCacheResolverCache = new ConcurrentHashMap<>(1024);
 
     private static final Field CONTEXT_CONDITION_PASSING_FIELD;
+    private static final Object RESULT_UNAVAILABLE;
 
     static {
         CONTEXT_CONDITION_PASSING_FIELD = Objects.requireNonNull(
                 ReflectionUtils.findField(CacheAsMultiOperationContext.class, "conditionPassing"));
 
         CONTEXT_CONDITION_PASSING_FIELD.setAccessible(true);
+
+        try {
+            Field resultUnavailableField = Class.forName(
+                    "org.springframework.cache.interceptor.CacheOperationExpressionEvaluator").getDeclaredField("RESULT_UNAVAILABLE");
+            resultUnavailableField.setAccessible(true);
+            RESULT_UNAVAILABLE = resultUnavailableField.get(null);
+        } catch (ReflectiveOperationException ex) {
+            throw new ExceptionInInitializerError(ex);
+        }
     }
 
     @Override
@@ -415,18 +425,22 @@ public class EnhancedCachingInterceptor extends CacheInterceptor {
 
     private boolean hasCachePut(CacheAsMultiOperationContexts contexts) {
 
-        Collection<?> cacheAsMultiArg = contexts.getCacheAsMultiArg();
         Collection<CacheAsMultiOperationContext> cachePutContexts = contexts.get(CachePutOperation.class);
+        if (contexts.get(CacheableOperation.class).isEmpty()) {
+            return !cachePutContexts.isEmpty();
+        }
+
+        Collection<?> cacheAsMultiArg = contexts.getCacheAsMultiArg();
         for (CacheAsMultiOperationContext context : cachePutContexts) {
             try {
-                ConditionResult conditionResult = splitIsConditionPassing(context, cacheAsMultiArg, null);
-                if (!conditionResult.allow.isEmpty()) {
+                if (cacheAsMultiArg.stream().anyMatch(argItem -> context.isConditionPassing(argItem, RESULT_UNAVAILABLE))) {
                     return true;
                 }
             } catch (EvaluationException ex) {
                 if ("org.springframework.cache.interceptor.VariableNotAvailableException".equals(ex.getClass().getName())) {
                     return true;
                 }
+                throw ex;
             }
         }
         return false;
@@ -663,9 +677,6 @@ public class EnhancedCachingInterceptor extends CacheInterceptor {
         @Getter
         private final Collection<?> cacheAsMultiArg;
 
-        @Nullable
-        private Boolean isConditionAllPassing;
-
         private final Map<Object, Boolean> isConditionPassingCache;
 
         private final Map<Object, Object> keyCache;
@@ -711,13 +722,7 @@ public class EnhancedCachingInterceptor extends CacheInterceptor {
         private ConditionResult splitIsConditionPassing(
                 Collection<?> subCacheAsMultiArg, @Nullable Map<?, ?> argValueMap) {
 
-            if (this.isConditionAllPassing == null) {
-                if (!StringUtils.hasText(getOperation().getCondition())) {
-                    this.isConditionAllPassing = true;
-                }
-            }
-
-            if (this.isConditionAllPassing) {
+            if (!StringUtils.hasText(getOperation().getCondition())) {
                 return new ConditionResult(subCacheAsMultiArg, Collections.emptyList());
             }
             if (argValueMap == null) {
