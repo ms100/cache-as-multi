@@ -24,7 +24,7 @@ import org.springframework.cache.interceptor.CacheableOperation;
 import org.springframework.expression.EvaluationException;
 import org.springframework.lang.Nullable;
 import org.springframework.util.Assert;
-import org.springframework.util.CollectionUtils;
+import io.github.ms100.cacheasmulti.util.CollectionUtils;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.util.ReflectionUtils;

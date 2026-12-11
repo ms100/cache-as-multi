@@ -9,7 +9,7 @@ import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.connection.RedisStringCommands;
 import org.springframework.data.redis.core.types.Expiration;
 import org.springframework.lang.Nullable;
-import org.springframework.util.CollectionUtils;
+import io.github.ms100.cacheasmulti.util.CollectionUtils;
 
 import java.lang.reflect.Method;
 import java.time.Duration;
