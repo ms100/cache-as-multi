@@ -1,14 +1,20 @@
 package io.github.ms100.cacheasmulti.jcache.interceptor;
 
 import io.github.ms100.cacheasmulti.cache.EnhancedCache;
+import io.github.ms100.cacheasmulti.util.CollectionUtils;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.interceptor.CacheErrorHandler;
 import org.springframework.cache.interceptor.CacheOperationInvoker;
-import io.github.ms100.cacheasmulti.util.CollectionUtils;
 
 import javax.cache.annotation.CachePut;
+import java.util.AbstractMap.SimpleImmutableEntry;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletionStage;
 
 /**
  * @author zhumengshuai
@@ -32,6 +38,17 @@ class CachePutAsMultiInterceptor extends AbstractJCacheAsMultiInterceptor<CacheP
 
         try {
             Object result = invoker.invoke();
+            if (!earlyPut && multiOperation.isReturnCompletionStage() && result instanceof CompletionStage<?>) {
+                List<Map.Entry<?, ?>> entries = snapshotEntries((Map<?, ?>) context.getCacheAsMultiArg());
+                return multiOperation.mapCompletionStage((CompletionStage<?>) result, value -> {
+                    cacheValues(context, entries);
+                    return value;
+                }, failure -> {
+                    if (multiOperation.getExceptionTypeFilter().match(failure.getClass())) {
+                        cacheValues(context, entries);
+                    }
+                });
+            }
             if (!earlyPut) {
                 cacheValues(context);
             }
@@ -46,14 +63,30 @@ class CachePutAsMultiInterceptor extends AbstractJCacheAsMultiInterceptor<CacheP
     }
 
     protected void cacheValues(CacheAsMultiOperationContext<CachePutAsMultiOperation, CachePut> context) {
-        // 如果@CacheAsMulti注解的参数值为null或者空集合，则调用原方法返回
-        Map<?, ?> cacheAsMultiArg = (Map<?, ?>) context.getCacheAsMultiArg();
-        if (CollectionUtils.isEmpty(cacheAsMultiArg)) {
+        Map<?, ?> values = (Map<?, ?>) context.getCacheAsMultiArg();
+        cacheValues(context, values == null ? null : values.entrySet());
+    }
+
+    private static List<Map.Entry<?, ?>> snapshotEntries(Map<?, ?> values) {
+        if (CollectionUtils.isEmpty(values)) {
+            return Collections.emptyList();
+        }
+
+        List<Map.Entry<?, ?>> entries = new ArrayList<>(values.size());
+        values.forEach((key, value) -> entries.add(new SimpleImmutableEntry<>(key, value)));
+        return entries;
+    }
+
+    private void cacheValues(CacheAsMultiOperationContext<CachePutAsMultiOperation, CachePut> context,
+                             Collection<? extends Map.Entry<?, ?>> entries) {
+        if (CollectionUtils.isEmpty(entries)) {
             return;
         }
 
-        Map<Object, Object> keyValueMap = CollectionUtils.newHashMap(cacheAsMultiArg.size());
-        cacheAsMultiArg.forEach((argItem, value) -> keyValueMap.put(context.generateKey(argItem), value));
+        Map<Object, Object> keyValueMap = CollectionUtils.newHashMap(entries.size());
+        for (Map.Entry<?, ?> entry : entries) {
+            keyValueMap.put(context.generateKey(entry.getKey()), entry.getValue());
+        }
 
         EnhancedCache cache = resolveCache(context);
         if (log.isTraceEnabled()) {
